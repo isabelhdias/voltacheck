@@ -231,3 +231,140 @@ export function draw(){
   tel.observe("map.render.duration", { mode: clustered ? "clusters" : "pins" },
               Date.now() - t0);
 }
+
+/* ───────── the add-machine picker ─────────
+
+   The circle you drag the map under, and the coordinate it promises. Both
+   live here, together, because the whole point is that they can never drift
+   apart: whatever pixel the circle is drawn on is the pixel pickPoint()
+   reads.
+
+   They used to be the map's geometric centre — `left:50%;top:50%` in CSS on
+   one side, map.getCenter() in main.js on the other. That held only while
+   nothing covered the map. When the form grew the concelho and address
+   fields it became tall enough to reach past the middle of a phone screen,
+   and the circle spent its whole life behind the panel: the instruction said
+   to drag the machine into a circle nobody could see, and the point being
+   saved was a spot you were never shown. */
+
+var mapEl = document.getElementById("map");
+
+// Where the circle goes, in map-container pixels: horizontally centred,
+// vertically in the middle of the strip of map still visible with the form
+// open. The topbar covers the top of that strip, the form's panel the
+// bottom. The one place either function gets its numbers from.
+function pickPx(){
+  var box = mapEl.getBoundingClientRect();
+  var top = 0, bottom = box.height;
+
+  var bar = document.querySelector(".topbar");
+  if(bar) top = bar.getBoundingClientRect().bottom - box.top;
+
+  // Measured, not assumed: the panel's height depends on the safe-area
+  // inset and on whether the keyboard is up, so this is re-read every time
+  // rather than baked into the CSS as a constant that would go stale the
+  // next time a field is added. A hidden panel has no box, and then the
+  // strip is the whole map.
+  // Whichever of the two step panels is currently up — they share the
+  // class, and the hidden one has no box at all.
+  var panels = document.querySelectorAll(".addbar");
+  for(var i = 0; i < panels.length; i++){
+    var r = panels[i].getBoundingClientRect();
+    if(r.height) bottom = Math.min(bottom, r.top - box.top);
+  }
+
+  // Clamped to the screen, never re-centred. When the strip is thinner than
+  // the circle the honest answer is still the middle of whatever is
+  // showing: falling back to box.height/2 would drop the circle right back
+  // under the panel, which is the whole bug this exists to avoid.
+  return {
+    box: box,
+    x: box.width / 2,
+    y: Math.max(24, Math.min(box.height - 24, (top + bottom) / 2))
+  };
+}
+
+// Puts the circle on that pixel. Called whenever the strip can have changed.
+export function layoutPicker(){
+  var el = document.querySelector(".crosshair");
+  if(!el) return;
+  var p = pickPx();
+  el.style.setProperty("--pick-x", (p.box.left + p.x) + "px");
+  el.style.setProperty("--pick-y", (p.box.top + p.y) + "px");
+}
+
+// The coordinate the circle is currently over — what a submission stores.
+// Read off the circle's own pixel, so moving the circle can never quietly
+// leave this behind pointing somewhere else.
+export function pickPoint(){
+  var p = pickPx();
+  return map.containerPointToLatLng([p.x, p.y]);
+}
+
+// Rotation, and the on-screen keyboard opening, both resize the strip under
+// the circle. Cheap enough to just re-measure; skipped entirely when the
+// add flow is closed, and in step 2, where there is no circle to place.
+window.addEventListener("resize", function(){
+  var b = document.body.classList;
+  if(b.contains("adding") && !b.contains("details")) layoutPicker();
+});
+
+/* ───────── step 2: the spot, once it is chosen ─────────
+
+   Step 1 aims a circle fixed to the *screen*. The moment the person commits
+   to a spot that stops being the right thing to draw: the map is still
+   pannable behind the form, and a screen-fixed circle would slide off the
+   supermarket it was pointing at while still looking authoritative. So the
+   circle is swapped for a real Leaflet marker at the chosen coordinate,
+   which stays put geographically no matter what the map does. */
+
+var pickedMarker = null;
+
+export function showPicked(ll){
+  clearPicked();
+  pickedMarker = L.marker(ll, {
+    interactive: false,
+    keyboard: false,
+    zIndexOffset: 1000,
+    icon: L.divIcon({ className:"", html:'<div class="picked"></div>',
+                      iconSize:[40,40], iconAnchor:[20,20] })
+  }).addTo(map);
+}
+
+export function clearPicked(){
+  if(pickedMarker){
+    map.removeLayer(pickedMarker);
+    pickedMarker = null;
+  }
+}
+
+// Slides the map so a coordinate sits where the circle would be for the step
+// that is currently up — under step 2's taller panel that means the strip it
+// leaves visible, so the marker lands exactly where the circle just was.
+//
+// Also how step 2 → step 1 puts the spot back under the circle. panTo() is
+// the wrong tool for that: it centres the coordinate, and the circle is not
+// at the centre — on a landscape phone the two are 45px apart, so going back
+// to nudge a pin would quietly move it first.
+export function framePicked(ll, animate){
+  // Halt any pan still in flight first. Step 2's slide is animated, and
+  // tapping Voltar during those 250ms used to leave the old animation to
+  // finish *after* this one was computed — the map landed somewhere neither
+  // pan intended, and the spot moved by a few hundred metres without anyone
+  // touching it. Measuring only once the map is still makes the two pans
+  // impossible to interleave.
+  map.stop();
+
+  // Solved as a centre rather than a pixel offset. panBy() rounds its offset
+  // to whole pixels, and a pixel is ~15 m at the zoom this opens on, so
+  // going back and continuing again moved the spot every time — invisibly,
+  // because step 2 re-frames the marker onto the same pixel either way.
+  // project/unproject keep it exact.
+  var p = pickPx();
+  var z = map.getZoom();
+  var centre = map.unproject(
+    map.project(ll, z).add(map.getSize().divideBy(2)).subtract([p.x, p.y]), z);
+
+  if(animate === false) map.setView(centre, z, { animate:false });
+  else map.panTo(centre, { duration:0.25 });
+}

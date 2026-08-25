@@ -6,7 +6,8 @@ import * as store from './store.js';
 import * as api from './api.js';
 import { CHAINS } from './config.js';
 import { suggestTown, knownTowns } from './domain.js';
-import { map, draw, setOnSelect } from './map.js';
+import { map, draw, setOnSelect, layoutPicker, pickPoint,
+         showPicked, clearPicked, framePicked } from './map.js';
 import * as ui from './ui.js';
 import * as tel from './telemetry.js';
 
@@ -95,21 +96,74 @@ function fillTownList(){
   });
 }
 
+/* Adding a machine is two steps, and the split is not cosmetic. Step 1 is a
+   map with a circle on it and a two-line bar; step 2 is the form. They used
+   to be one screen, which meant a five-field panel and a map you had to aim
+   were fighting over the same phone: the panel won, and the circle you were
+   told to drag the machine into spent its life behind it.
+
+   Neither step has to share now. `picked` is the coordinate step 1 settled
+   on — read once, at the moment the person commits to it, and used verbatim
+   when the form is sent. It is deliberately not re-read at save time: by
+   then the map may have been panned to see past the keyboard, and the spot
+   that was confirmed is the one that should be stored. */
+
+var picked = null;
+
+function openStep1(){
+  document.body.classList.add("adding");
+  document.body.classList.remove("details");
+  clearPicked();
+  // Place the circle only once the bar is up, since where it goes depends
+  // on how much map the bar leaves showing.
+  layoutPicker();
+}
+
+function closeAdd(){
+  document.body.classList.remove("adding", "details");
+  clearPicked();
+  picked = null;
+}
+
 document.getElementById("add").addEventListener("click", function(){
   ui.closeSheet();
-  document.body.classList.add("adding");
   nameInput.value = "";
   chainSelect.value = "";
   addrInput.value = "";
   noteInput.value = "";
-
+  townInput.value = "";
   fillTownList();
-  var c = map.getCenter();
-  townInput.value = suggestTown(store.machines, c.lat, c.lng);
+  openStep1();
 });
 
-document.getElementById("add-cancel").addEventListener("click", function(){
-  document.body.classList.remove("adding");
+document.getElementById("pick-cancel").addEventListener("click", closeAdd);
+
+// Step 1 → 2. The concelho is suggested from the spot that was just
+// confirmed rather than from wherever the map happens to sit, which is the
+// whole reason this is asked after the spot and not before it.
+document.getElementById("pick-next").addEventListener("click", function(){
+  picked = pickPoint();
+  document.body.classList.add("details");
+  // The taller panel leaves a different strip of map showing, so slide the
+  // spot into it before marking it — otherwise the marker is born behind
+  // the form.
+  framePicked(picked);
+  showPicked(picked);
+  if(!townInput.value.trim()){
+    townInput.value = suggestTown(store.machines, picked.lat, picked.lng);
+  }
+});
+
+// Step 2 → 1, keeping what was typed: getting the spot slightly wrong is the
+// likeliest reason to come back, and retyping five fields to nudge a pin
+// would be a punishment for it.
+document.getElementById("add-back").addEventListener("click", function(){
+  var spot = picked;
+  openStep1();
+  // Only now, with step 1's bar back up, does framePicked() measure the
+  // right strip — and putting the spot back *under the circle* is the point:
+  // come back, change nothing, continue, and you get the same coordinate.
+  if(spot) framePicked(spot, false);
 });
 
 saveBtn.addEventListener("click", async function(){
@@ -130,7 +184,12 @@ saveBtn.addEventListener("click", async function(){
   var chain = chainSelect.value || null;
   var addr  = addrInput.value.trim() || null;
   var note  = noteInput.value.trim() || null;
-  var c = map.getCenter();
+  // The spot confirmed in step 1, not wherever the map is now.
+  var c = picked;
+  if(!c){
+    ui.toast("Falta o sítio — volta atrás e marca-o no mapa.");
+    return;
+  }
   saveBtn.disabled = true;
 
   var r = await api.submitMachine({ name:name, chain:chain, note:note,
@@ -142,12 +201,12 @@ saveBtn.addEventListener("click", async function(){
                            town: town, address: addr, chain: chain || "Outras",
                            src: "user", reports: [] });
     store.localSave();
-    document.body.classList.remove("adding");
+    closeAdd();
     ui.refreshFilters();
     draw();
     ui.toast("Máquina adicionada");
   } else if(r === "ok"){
-    document.body.classList.remove("adding");
+    closeAdd();
     ui.toast("Obrigado — fica em revisão antes de aparecer no mapa.");
   } else if(r === "cooldown"){
     ui.toast("Já enviaste uma máquina há pouco. Tenta daqui a uns minutos.");

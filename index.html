@@ -363,12 +363,25 @@
     border:1.5px solid var(--azulejo);background:var(--azulejo);color:#fff;cursor:pointer;
   }
 
+  /* --pick-x / --pick-y are set by layoutPicker() in app/map.js: the middle
+     of the strip of map left visible between the topbar and the form's
+     panel, which is not the middle of the screen. The 50% fallbacks are the
+     old behaviour, and are what shows if the script never runs. */
   .crosshair{
-    position:absolute;left:50%;top:50%;z-index:650;
+    position:absolute;left:var(--pick-x,50%);top:var(--pick-y,50%);z-index:650;
     transform:translate(-50%,-50%);pointer-events:none;display:none;
   }
-  body.adding .crosshair{display:block}
-  .crosshair div{
+  /* Step 1 only. In step 2 the spot is already chosen, and it is marked on
+     the map by .picked below instead — a circle you can still drag the map
+     under would be lying about what gets saved. */
+  body.adding:not(.details) .crosshair{display:block}
+
+  /* One ring, drawn two ways. .crosshair div is step 1's, fixed to the
+     screen and aimed by dragging the map under it; .picked is step 2's,
+     anchored to the coordinate that was chosen so it stays on its
+     supermarket while the map moves under the form. They must look
+     identical — it is meant to read as the same circle being pinned down. */
+  .crosshair div, .picked{
     width:40px;height:40px;border:3px solid var(--azulejo);
     border-radius:99px;background:rgba(31,79,216,.16);
   }
@@ -377,8 +390,27 @@
     bottom:calc(env(safe-area-inset-bottom) + 22px);
     background:#fff;border:1px solid var(--line);border-radius:22px;padding:16px;
     box-shadow:0 -6px 26px rgba(20,32,46,.16);display:none;
+    /* The panel may never grow taller than the screen. Unbounded, five
+       fields and a button row overflow a phone in landscape — the panel
+       ran off the top, taking Cancelar/Adicionar with it and covering
+       every pixel of map, so there was nowhere left to put the circle.
+       Scrolling the form is a better failure than losing its buttons. */
+    max-height:calc(100% - 210px);overflow-y:auto;-webkit-overflow-scrolling:touch;
   }
-  body.adding .addbar{display:block}
+  body.adding:not(.details) .pickbar{display:block}
+  body.adding.details #addbar{display:block}
+  /* Step 1's bar is two lines and a button row, so it never needs to
+     scroll and never reaches the middle of the screen. */
+  .pickbar{max-height:none}
+  /* A phone in landscape has ~390px of height, and the topbar alone claims
+     155 of it. While the add flow is open none of these three do anything —
+     you are placing a machine, not searching or filtering — so on short
+     screens they give their space back: to the map in step 1, and to the
+     form and the marker it must not cover in step 2. Portrait is well clear
+     of this. */
+  @media (max-height:560px){
+    body.adding .search, body.adding .filterbar, body.adding .countline{display:none}
+  }
   .addbar p{margin:0 0 10px;font-size:12.5px;font-weight:600;color:var(--ink-soft)}
   .addbar input, .addbar select{
     width:100%;padding:13px 14px;font:inherit;font-size:14.5px;font-weight:600;
@@ -387,7 +419,14 @@
   .addbar input::placeholder{font-weight:500;color:var(--ink-faint)}
   .addbar input + input, .addbar input + select, .addbar select + input,
   .addbar datalist + input{margin-top:10px}
-  .addbar .row{display:flex;gap:9px;margin-top:12px}
+  .addbar .row{
+    display:flex;gap:9px;margin-top:12px;
+    /* The panel only ever scrolls when it is too tall for the screen — see
+       the max-height above — and there the button row would sit below the
+       fold. Sticky keeps Adicionar reachable without a scroll, and does
+       nothing at all in portrait, where the panel never scrolls. */
+    position:sticky;bottom:0;background:#fff;padding-top:10px;
+  }
   .addbar button{
     flex:1;padding:13px;font:inherit;font-weight:700;font-size:14px;border-radius:13px;
     border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;
@@ -493,8 +532,19 @@
   <div class="log" id="s-log"></div>
 </section>
 
-<div class="addbar">
-  <p>Arrasta o mapa até a máquina ficar dentro do círculo.</p>
+<!-- Step 1: place the spot. A slim bar, so the map keeps the screen. -->
+<div class="addbar pickbar" id="pickbar">
+  <p>Arrasta o mapa até o círculo ficar em cima da máquina.</p>
+  <div class="row">
+    <button id="pick-cancel">Cancelar</button>
+    <button class="go" id="pick-next">Continuar</button>
+  </div>
+</div>
+
+<!-- Step 2: describe it. The spot is already fixed, so this panel is free to
+     be as tall as it needs. -->
+<div class="addbar" id="addbar">
+  <p>A máquina fica onde marcaste. Agora diz-nos o que é.</p>
   <input id="add-name" placeholder="Onde é? Ex.: Pingo Doce Areeiro" autocomplete="off" maxlength="80">
   <select id="add-chain" aria-label="Cadeia"></select>
   <input id="add-town" placeholder="Concelho — ex.: Pampilhosa da Serra" autocomplete="off" maxlength="60" list="towns">
@@ -502,7 +552,7 @@
   <input id="add-address" placeholder="Morada (opcional) — ex.: R. do Comércio 12" autocomplete="off" maxlength="120">
   <input id="add-note" placeholder="Nota (opcional) — ex.: ao lado da entrada" autocomplete="off" maxlength="140">
   <div class="row">
-    <button id="add-cancel">Cancelar</button>
+    <button id="add-back">Voltar</button>
     <button class="go" id="add-save">Adicionar</button>
   </div>
 </div>

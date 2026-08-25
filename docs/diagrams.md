@@ -39,7 +39,7 @@ the two config values and the whole app still works, offline, on one device.
 flowchart TD
   main["main.js<br/>boot · wiring"]
   ui["ui.js<br/>sheet · search · filters"]
-  map["map.js<br/>Leaflet · pins · clusters · culling"]
+  map["map.js<br/>Leaflet · pins · clusters · culling<br/>add-machine picker"]
   api["api.js<br/>Supabase reads/writes"]
   store["store.js<br/>state · localStorage"]
   domain["domain.js<br/>PURE — no DOM, no clock"]
@@ -191,9 +191,17 @@ people map from home. Nothing they submit reaches the map until it is
 approved, and approving is a checkbox in a GitHub issue, not a trip to the
 Supabase dashboard.
 
+The two steps are separate screens on purpose. When they were one, a form
+tall enough to hold five fields covered the circle you were told to drag the
+machine into, and the coordinate that got saved was a spot you were never
+shown. Step 1 gives the map the whole screen; step 2 fixes the coordinate,
+marks it, and is free to be as tall as it likes.
+
 ```mermaid
 flowchart TD
-  form["'Adicionar' form:<br/>name · chain · concelho · address · note"] --> rpc["rpc: public.submit_machine(...)"]
+  step1["step 1 — place the spot:<br/>the map, with the aiming circle on it"] --> step2
+  step2["step 2 — describe it:<br/>name · chain · concelho · address · note"] --> rpc["rpc: public.submit_machine(...)"]
+  step2 -.->|"'Voltar' — keeps what was typed"| step1
   rpc --> cnt(["every outcome counted under submissions.outcome"])
   rpc --> sub[("machine_submissions · status = pending<br/>anon can neither read nor write this table")]
   sub --> q["review-queue.yml — three times a day"]
