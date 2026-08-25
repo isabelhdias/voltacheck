@@ -33,11 +33,19 @@ go stale.
   </tr>
   <tr>
     <td><img src="docs/images/search.jpg" alt="Search box showing concelhos matching &quot;vila&quot;, with machine counts"></td>
-    <td><img src="docs/images/add.jpg" alt="The add-machine form: name, chain, concelho, address and note"></td>
+    <td><img src="docs/images/add.jpg" alt="Step one of adding a machine: the map filling the screen with a blue aiming circle on it, over a slim bar reading &quot;Arrasta o mapa até o círculo ficar em cima da máquina&quot;"></td>
   </tr>
   <tr>
     <td><b>Search.</b> Type a concelho — accents optional — and the map frames its machines.</td>
-    <td><b>Adding one.</b> Drag the map until the machine is in the circle and describe it. Submissions go to a review queue, not straight onto the map.</td>
+    <td><b>Adding one, step 1.</b> Drag the map until the circle sits on the machine. The map has the screen to itself here — nothing to aim around.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/add-details.jpg" alt="Step two of adding a machine: the chosen spot marked on the map above a form asking for name, chain, concelho, address and note"></td>
+    <td></td>
+  </tr>
+  <tr>
+    <td><b>Adding one, step 2.</b> The spot is fixed and marked; now describe it. Submissions go to a review queue, not straight onto the map.</td>
+    <td></td>
   </tr>
 </table>
 

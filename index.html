@@ -371,8 +371,17 @@
     position:absolute;left:var(--pick-x,50%);top:var(--pick-y,50%);z-index:650;
     transform:translate(-50%,-50%);pointer-events:none;display:none;
   }
-  body.adding .crosshair{display:block}
-  .crosshair div{
+  /* Step 1 only. In step 2 the spot is already chosen, and it is marked on
+     the map by .picked below instead — a circle you can still drag the map
+     under would be lying about what gets saved. */
+  body.adding:not(.details) .crosshair{display:block}
+
+  /* One ring, drawn two ways. .crosshair div is step 1's, fixed to the
+     screen and aimed by dragging the map under it; .picked is step 2's,
+     anchored to the coordinate that was chosen so it stays on its
+     supermarket while the map moves under the form. They must look
+     identical — it is meant to read as the same circle being pinned down. */
+  .crosshair div, .picked{
     width:40px;height:40px;border:3px solid var(--azulejo);
     border-radius:99px;background:rgba(31,79,216,.16);
   }
@@ -388,13 +397,17 @@
        Scrolling the form is a better failure than losing its buttons. */
     max-height:calc(100% - 210px);overflow-y:auto;-webkit-overflow-scrolling:touch;
   }
-  body.adding .addbar{display:block}
+  body.adding:not(.details) .pickbar{display:block}
+  body.adding.details #addbar{display:block}
+  /* Step 1's bar is two lines and a button row, so it never needs to
+     scroll and never reaches the middle of the screen. */
+  .pickbar{max-height:none}
   /* A phone in landscape has ~390px of height, and the topbar alone claims
-     155 of it. With the panel capped as above there was still no strip of
-     map left to put the circle on. While the form is open none of these
-     three do anything — you are dragging the map to a spot, not searching
-     or filtering — so on short screens they give their space back and the
-     circle has somewhere to live. Portrait is well clear of this. */
+     155 of it. While the add flow is open none of these three do anything —
+     you are placing a machine, not searching or filtering — so on short
+     screens they give their space back: to the map in step 1, and to the
+     form and the marker it must not cover in step 2. Portrait is well clear
+     of this. */
   @media (max-height:560px){
     body.adding .search, body.adding .filterbar, body.adding .countline{display:none}
   }
@@ -519,8 +532,19 @@
   <div class="log" id="s-log"></div>
 </section>
 
-<div class="addbar">
-  <p>Arrasta o mapa até a máquina ficar dentro do círculo.</p>
+<!-- Step 1: place the spot. A slim bar, so the map keeps the screen. -->
+<div class="addbar pickbar" id="pickbar">
+  <p>Arrasta o mapa até o círculo ficar em cima da máquina.</p>
+  <div class="row">
+    <button id="pick-cancel">Cancelar</button>
+    <button class="go" id="pick-next">Continuar</button>
+  </div>
+</div>
+
+<!-- Step 2: describe it. The spot is already fixed, so this panel is free to
+     be as tall as it needs. -->
+<div class="addbar" id="addbar">
+  <p>A máquina fica onde marcaste. Agora diz-nos o que é.</p>
   <input id="add-name" placeholder="Onde é? Ex.: Pingo Doce Areeiro" autocomplete="off" maxlength="80">
   <select id="add-chain" aria-label="Cadeia"></select>
   <input id="add-town" placeholder="Concelho — ex.: Pampilhosa da Serra" autocomplete="off" maxlength="60" list="towns">
@@ -528,7 +552,7 @@
   <input id="add-address" placeholder="Morada (opcional) — ex.: R. do Comércio 12" autocomplete="off" maxlength="120">
   <input id="add-note" placeholder="Nota (opcional) — ex.: ao lado da entrada" autocomplete="off" maxlength="140">
   <div class="row">
-    <button id="add-cancel">Cancelar</button>
+    <button id="add-back">Voltar</button>
     <button class="go" id="add-save">Adicionar</button>
   </div>
 </div>

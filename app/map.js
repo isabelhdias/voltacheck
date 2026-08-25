@@ -265,10 +265,12 @@ function pickPx(){
   // rather than baked into the CSS as a constant that would go stale the
   // next time a field is added. A hidden panel has no box, and then the
   // strip is the whole map.
-  var panel = document.querySelector(".addbar");
-  if(panel){
-    var p = panel.getBoundingClientRect();
-    if(p.height) bottom = p.top - box.top;
+  // Whichever of the two step panels is currently up — they share the
+  // class, and the hidden one has no box at all.
+  var panels = document.querySelectorAll(".addbar");
+  for(var i = 0; i < panels.length; i++){
+    var r = panels[i].getBoundingClientRect();
+    if(r.height) bottom = Math.min(bottom, r.top - box.top);
   }
 
   // Clamped to the screen, never re-centred. When the strip is thinner than
@@ -299,9 +301,70 @@ export function pickPoint(){
   return map.containerPointToLatLng([p.x, p.y]);
 }
 
-// Rotation, and the on-screen keyboard opening, both resize the band under
+// Rotation, and the on-screen keyboard opening, both resize the strip under
 // the circle. Cheap enough to just re-measure; skipped entirely when the
-// form is closed.
+// add flow is closed, and in step 2, where there is no circle to place.
 window.addEventListener("resize", function(){
-  if(document.body.classList.contains("adding")) layoutPicker();
+  var b = document.body.classList;
+  if(b.contains("adding") && !b.contains("details")) layoutPicker();
 });
+
+/* ───────── step 2: the spot, once it is chosen ─────────
+
+   Step 1 aims a circle fixed to the *screen*. The moment the person commits
+   to a spot that stops being the right thing to draw: the map is still
+   pannable behind the form, and a screen-fixed circle would slide off the
+   supermarket it was pointing at while still looking authoritative. So the
+   circle is swapped for a real Leaflet marker at the chosen coordinate,
+   which stays put geographically no matter what the map does. */
+
+var pickedMarker = null;
+
+export function showPicked(ll){
+  clearPicked();
+  pickedMarker = L.marker(ll, {
+    interactive: false,
+    keyboard: false,
+    zIndexOffset: 1000,
+    icon: L.divIcon({ className:"", html:'<div class="picked"></div>',
+                      iconSize:[40,40], iconAnchor:[20,20] })
+  }).addTo(map);
+}
+
+export function clearPicked(){
+  if(pickedMarker){
+    map.removeLayer(pickedMarker);
+    pickedMarker = null;
+  }
+}
+
+// Slides the map so a coordinate sits where the circle would be for the step
+// that is currently up — under step 2's taller panel that means the strip it
+// leaves visible, so the marker lands exactly where the circle just was.
+//
+// Also how step 2 → step 1 puts the spot back under the circle. panTo() is
+// the wrong tool for that: it centres the coordinate, and the circle is not
+// at the centre — on a landscape phone the two are 45px apart, so going back
+// to nudge a pin would quietly move it first.
+export function framePicked(ll, animate){
+  // Halt any pan still in flight first. Step 2's slide is animated, and
+  // tapping Voltar during those 250ms used to leave the old animation to
+  // finish *after* this one was computed — the map landed somewhere neither
+  // pan intended, and the spot moved by a few hundred metres without anyone
+  // touching it. Measuring only once the map is still makes the two pans
+  // impossible to interleave.
+  map.stop();
+
+  // Solved as a centre rather than a pixel offset. panBy() rounds its offset
+  // to whole pixels, and a pixel is ~15 m at the zoom this opens on, so
+  // going back and continuing again moved the spot every time — invisibly,
+  // because step 2 re-frames the marker onto the same pixel either way.
+  // project/unproject keep it exact.
+  var p = pickPx();
+  var z = map.getZoom();
+  var centre = map.unproject(
+    map.project(ll, z).add(map.getSize().divideBy(2)).subtract([p.x, p.y]), z);
+
+  if(animate === false) map.setView(centre, z, { animate:false });
+  else map.panTo(centre, { duration:0.25 });
+}

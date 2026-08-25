@@ -312,9 +312,18 @@ const run = async () => {
   await page.fill('#q', '');
   await page.waitForTimeout(300);
 
+  // Both steps of the add flow: placing the spot, then describing it. They
+  // are separate screens now, and one shot of the form alone would not show
+  // the circle you aim with at all.
   await page.click('#add');
   await page.waitForTimeout(1000);
   await shot('add.jpg');
+  await page.click('#pick-next');
+  await page.waitForTimeout(1000);
+  await shot('add-details.jpg');
+  await page.click('#add-back');
+  await page.click('#pick-cancel');
+  await page.waitForTimeout(300);
 
   // ── the admin panel ──
   //
