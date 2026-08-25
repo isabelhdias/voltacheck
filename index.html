@@ -363,8 +363,12 @@
     border:1.5px solid var(--azulejo);background:var(--azulejo);color:#fff;cursor:pointer;
   }
 
+  /* --pick-x / --pick-y are set by layoutPicker() in app/map.js: the middle
+     of the strip of map left visible between the topbar and the form's
+     panel, which is not the middle of the screen. The 50% fallbacks are the
+     old behaviour, and are what shows if the script never runs. */
   .crosshair{
-    position:absolute;left:50%;top:50%;z-index:650;
+    position:absolute;left:var(--pick-x,50%);top:var(--pick-y,50%);z-index:650;
     transform:translate(-50%,-50%);pointer-events:none;display:none;
   }
   body.adding .crosshair{display:block}
@@ -377,8 +381,23 @@
     bottom:calc(env(safe-area-inset-bottom) + 22px);
     background:#fff;border:1px solid var(--line);border-radius:22px;padding:16px;
     box-shadow:0 -6px 26px rgba(20,32,46,.16);display:none;
+    /* The panel may never grow taller than the screen. Unbounded, five
+       fields and a button row overflow a phone in landscape — the panel
+       ran off the top, taking Cancelar/Adicionar with it and covering
+       every pixel of map, so there was nowhere left to put the circle.
+       Scrolling the form is a better failure than losing its buttons. */
+    max-height:calc(100% - 210px);overflow-y:auto;-webkit-overflow-scrolling:touch;
   }
   body.adding .addbar{display:block}
+  /* A phone in landscape has ~390px of height, and the topbar alone claims
+     155 of it. With the panel capped as above there was still no strip of
+     map left to put the circle on. While the form is open none of these
+     three do anything — you are dragging the map to a spot, not searching
+     or filtering — so on short screens they give their space back and the
+     circle has somewhere to live. Portrait is well clear of this. */
+  @media (max-height:560px){
+    body.adding .search, body.adding .filterbar, body.adding .countline{display:none}
+  }
   .addbar p{margin:0 0 10px;font-size:12.5px;font-weight:600;color:var(--ink-soft)}
   .addbar input, .addbar select{
     width:100%;padding:13px 14px;font:inherit;font-size:14.5px;font-weight:600;
@@ -387,7 +406,14 @@
   .addbar input::placeholder{font-weight:500;color:var(--ink-faint)}
   .addbar input + input, .addbar input + select, .addbar select + input,
   .addbar datalist + input{margin-top:10px}
-  .addbar .row{display:flex;gap:9px;margin-top:12px}
+  .addbar .row{
+    display:flex;gap:9px;margin-top:12px;
+    /* The panel only ever scrolls when it is too tall for the screen — see
+       the max-height above — and there the button row would sit below the
+       fold. Sticky keeps Adicionar reachable without a scroll, and does
+       nothing at all in portrait, where the panel never scrolls. */
+    position:sticky;bottom:0;background:#fff;padding-top:10px;
+  }
   .addbar button{
     flex:1;padding:13px;font:inherit;font-weight:700;font-size:14px;border-radius:13px;
     border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;

@@ -171,7 +171,13 @@ reported.
 - `app/map.js` — Leaflet init, pins, viewport culling (preferring the
   machines nearest `store.userPos` when trimming the list), and the counted
   bubbles it draws below `CLUSTER_BELOW_ZOOM` instead of pins — each one kept
-  inside its own grid cell so two can never overlap.
+  inside its own grid cell so two can never overlap. It also owns the
+  add-machine picker: `layoutPicker()` puts the aiming circle in the strip of
+  map still visible between the topbar and the form's panel, and
+  `pickPoint()` reads the coordinate off that same pixel. The two live
+  together on purpose — the circle and the point it promises must never drift
+  apart, which is exactly what happened when one was `top:50%` in CSS and the
+  other `map.getCenter()` in `main.js`.
 - `app/ui.js` — the bottom sheet (including the distance line), town search,
   the filter sheet (status checklist, chain chips, distance segmented
   control), the topbar filter bar and its per-filter chips, the count line,

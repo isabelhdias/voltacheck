@@ -6,7 +6,7 @@ import * as store from './store.js';
 import * as api from './api.js';
 import { CHAINS } from './config.js';
 import { suggestTown, knownTowns } from './domain.js';
-import { map, draw, setOnSelect } from './map.js';
+import { map, draw, setOnSelect, layoutPicker, pickPoint } from './map.js';
 import * as ui from './ui.js';
 import * as tel from './telemetry.js';
 
@@ -104,7 +104,10 @@ document.getElementById("add").addEventListener("click", function(){
   noteInput.value = "";
 
   fillTownList();
-  var c = map.getCenter();
+  // Place the circle before reading it: the panel has just been shown, so
+  // the band of map left over is only measurable now.
+  layoutPicker();
+  var c = pickPoint();
   townInput.value = suggestTown(store.machines, c.lat, c.lng);
 });
 
@@ -130,7 +133,9 @@ saveBtn.addEventListener("click", async function(){
   var chain = chainSelect.value || null;
   var addr  = addrInput.value.trim() || null;
   var note  = noteInput.value.trim() || null;
-  var c = map.getCenter();
+  // Whatever the circle is over — which is not the map's centre while the
+  // panel is covering the bottom of the screen.
+  var c = pickPoint();
   saveBtn.disabled = true;
 
   var r = await api.submitMachine({ name:name, chain:chain, note:note,

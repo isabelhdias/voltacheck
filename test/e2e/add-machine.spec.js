@@ -234,3 +234,121 @@ test.describe('add machine form — concelho', () => {
   // shipped app is a worse trade than asserting the same rule where it
   // actually lives.
 });
+
+/* The circle you aim with.
+
+   It went missing without anything failing: it was drawn at the map's
+   geometric centre (`top:50%`), and when the form grew the concelho and
+   address fields the panel became tall enough to cover that spot on a
+   phone. The old assertion here — toBeVisible() on .crosshair — kept
+   passing throughout, because Playwright's visibility check reads the CSS
+   box and not what is painted on top of it. So these tests ask the
+   question that actually matters: what is the topmost element on the
+   circle's own pixels? */
+test.describe('add machine form — the aiming circle', () => {
+  const PHONES = [
+    { name: 'small phone', width: 360, height: 640 },
+    { name: 'phone with the browser chrome showing', width: 390, height: 720 },
+    { name: 'full-height phone', width: 390, height: 844 },
+    { name: 'phone in landscape', width: 844, height: 390 },
+  ];
+
+  for (const size of PHONES) {
+    test.describe(size.name, () => {
+      test.use({ viewport: { width: size.width, height: size.height } });
+
+      test('is not hidden behind the form', async ({ page }) => {
+        await gotoApp(page);
+        await page.click('#add');
+        await expect(page.locator('.addbar')).toBeVisible();
+        await expect(page.locator('.crosshair')).toBeVisible();
+
+        const seen = await page.evaluate(() => {
+          const ring = document.querySelector('.crosshair').getBoundingClientRect();
+          const panel = document.querySelector('.addbar').getBoundingClientRect();
+          const cx = ring.left + ring.width / 2;
+          const cy = ring.top + ring.height / 2;
+          // The centre and the four points of the ring itself: a circle
+          // clipped by the panel's top edge still has a visible middle.
+          const probes = [[cx, cy], [cx, ring.top + 2], [cx, ring.bottom - 2],
+                          [ring.left + 2, cy], [ring.right - 2, cy]];
+          return {
+            onScreen: ring.top >= 0 && ring.bottom <= window.innerHeight,
+            overlapsPanel: ring.bottom > panel.top && ring.top < panel.bottom,
+            covered: probes
+              .map(([x, y]) => document.elementFromPoint(x, y))
+              .filter((el) => el && el.closest('.addbar'))
+              .length,
+          };
+        });
+
+        expect(seen.onScreen, 'the circle is within the viewport').toBe(true);
+        expect(seen.overlapsPanel, 'the circle overlaps the form panel').toBe(false);
+        expect(seen.covered, 'points of the circle painted over by the panel').toBe(0);
+      });
+
+      test('the form keeps itself and its buttons on screen', async ({ page }) => {
+        await gotoApp(page);
+        await page.click('#add');
+
+        // Landscape is the case that broke this: unbounded, the panel grew
+        // taller than the screen and ran off the top, taking the buttons
+        // with it and covering every pixel of map.
+        const panel = await page.locator('.addbar').boundingBox();
+        expect(panel.y, 'the panel starts on screen').toBeGreaterThanOrEqual(0);
+        expect(panel.y + panel.height,
+               'the panel ends on screen').toBeLessThanOrEqual(size.height + 1);
+
+        // Where it has to scroll to fit, the button row stays pinned to the
+        // bottom of it rather than sinking below the fold.
+        await expect(page.locator('#add-save')).toBeInViewport();
+        await expect(page.locator('#add-cancel')).toBeInViewport();
+        await page.click('#add-cancel');
+        await expect(page.locator('body')).not.toHaveClass(/adding/);
+      });
+    });
+  }
+
+  test.describe('the coordinate it promises', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('the machine is stored where the circle was, not where the map centre was', async ({ page }) => {
+      await gotoApp(page);
+
+      // Above CLUSTER_BELOW_ZOOM, so the new machine draws as its own pin
+      // rather than being folded into a counted bubble.
+      for (let i = 0; i < 4; i++) {
+        await page.mouse.move(195, 300);
+        await page.mouse.wheel(0, -400);
+        await page.waitForTimeout(250);
+      }
+      await page.waitForTimeout(500);
+
+      const before = await page.$$eval('.leaflet-marker-icon', (els) => els.map((e) => e.style.transform));
+
+      await page.click('#add');
+      const ring = await page.evaluate(() => {
+        const r = document.querySelector('.crosshair').getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+
+      await page.fill('#add-name', 'Alvo Do Círculo');
+      await page.fill('#add-town', 'Lisboa');
+      await page.click('#add-save');
+      await expect(page.locator('.toast')).toContainText('Máquina adicionada');
+
+      // Pins are anchored dead centre (iconAnchor [13,13]), so the new one
+      // should sit on the pixel the circle was drawn on. Leaflet rounds its
+      // transforms to whole pixels, hence the tolerance.
+      const fresh = await page.$$eval('.leaflet-marker-icon', (els, prev) =>
+        els.filter((e) => !prev.includes(e.style.transform)).map((e) => {
+          const r = e.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        }), before);
+
+      expect(fresh.length, 'exactly one new marker').toBe(1);
+      expect(Math.abs(fresh[0].x - ring.x), 'pin x vs circle x').toBeLessThanOrEqual(1.5);
+      expect(Math.abs(fresh[0].y - ring.y), 'pin y vs circle y').toBeLessThanOrEqual(1.5);
+    });
+  });
+});

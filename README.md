@@ -129,7 +129,7 @@ published at `/preview/pr-N/` with the database keys blanked.
 | | |
 |---|---|
 | `index.html` | markup + styles, one script tag |
-| `app/` | the modules: `domain` (pure logic), `store`, `api`, `map`, `ui`, `telemetry`, `config`, `main` |
+| `app/` | the modules: `domain` (pure logic), `store`, `api`, `map` (pins, clusters, the add-machine picker), `ui`, `telemetry`, `config`, `main` |
 | `admin/` | the private dashboard at `/admin/` — coverage, activity, the report funnel, errors and traces. English; gated by `public.is_admin()` in Postgres, not by the page |
 | `seed/` | 2 444 machines, generated — as JS for the browser, CSV and SQL for Supabase |
 | `schema.sql` | tables, RLS, and the three functions that are the only way to write — reports, machine submissions, and telemetry |

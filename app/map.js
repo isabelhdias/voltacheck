@@ -231,3 +231,77 @@ export function draw(){
   tel.observe("map.render.duration", { mode: clustered ? "clusters" : "pins" },
               Date.now() - t0);
 }
+
+/* ───────── the add-machine picker ─────────
+
+   The circle you drag the map under, and the coordinate it promises. Both
+   live here, together, because the whole point is that they can never drift
+   apart: whatever pixel the circle is drawn on is the pixel pickPoint()
+   reads.
+
+   They used to be the map's geometric centre — `left:50%;top:50%` in CSS on
+   one side, map.getCenter() in main.js on the other. That held only while
+   nothing covered the map. When the form grew the concelho and address
+   fields it became tall enough to reach past the middle of a phone screen,
+   and the circle spent its whole life behind the panel: the instruction said
+   to drag the machine into a circle nobody could see, and the point being
+   saved was a spot you were never shown. */
+
+var mapEl = document.getElementById("map");
+
+// Where the circle goes, in map-container pixels: horizontally centred,
+// vertically in the middle of the strip of map still visible with the form
+// open. The topbar covers the top of that strip, the form's panel the
+// bottom. The one place either function gets its numbers from.
+function pickPx(){
+  var box = mapEl.getBoundingClientRect();
+  var top = 0, bottom = box.height;
+
+  var bar = document.querySelector(".topbar");
+  if(bar) top = bar.getBoundingClientRect().bottom - box.top;
+
+  // Measured, not assumed: the panel's height depends on the safe-area
+  // inset and on whether the keyboard is up, so this is re-read every time
+  // rather than baked into the CSS as a constant that would go stale the
+  // next time a field is added. A hidden panel has no box, and then the
+  // strip is the whole map.
+  var panel = document.querySelector(".addbar");
+  if(panel){
+    var p = panel.getBoundingClientRect();
+    if(p.height) bottom = p.top - box.top;
+  }
+
+  // Clamped to the screen, never re-centred. When the strip is thinner than
+  // the circle the honest answer is still the middle of whatever is
+  // showing: falling back to box.height/2 would drop the circle right back
+  // under the panel, which is the whole bug this exists to avoid.
+  return {
+    box: box,
+    x: box.width / 2,
+    y: Math.max(24, Math.min(box.height - 24, (top + bottom) / 2))
+  };
+}
+
+// Puts the circle on that pixel. Called whenever the strip can have changed.
+export function layoutPicker(){
+  var el = document.querySelector(".crosshair");
+  if(!el) return;
+  var p = pickPx();
+  el.style.setProperty("--pick-x", (p.box.left + p.x) + "px");
+  el.style.setProperty("--pick-y", (p.box.top + p.y) + "px");
+}
+
+// The coordinate the circle is currently over — what a submission stores.
+// Read off the circle's own pixel, so moving the circle can never quietly
+// leave this behind pointing somewhere else.
+export function pickPoint(){
+  var p = pickPx();
+  return map.containerPointToLatLng([p.x, p.y]);
+}
+
+// Rotation, and the on-screen keyboard opening, both resize the band under
+// the circle. Cheap enough to just re-measure; skipped entirely when the
+// form is closed.
+window.addEventListener("resize", function(){
+  if(document.body.classList.contains("adding")) layoutPicker();
+});
